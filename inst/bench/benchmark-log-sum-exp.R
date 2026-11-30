@@ -1,3 +1,9 @@
+set.seed(624)
+
+iterations <- 20
+
+cat("Creating benchmark inputs...\n")
+flush.console()
 
 # prepare an array for reduction over selected dimensions
 prepare_reduction_matrix <- function(x, dims) {
@@ -8,20 +14,40 @@ prepare_reduction_matrix <- function(x, dims) {
   x_dim <- dim(x_perm)
 
   n_keep <- prod(x_dim[seq_along(keep_dims)])
-  n_reduce <- prod(x_dim[length(keep_dims) + seq_along(dims)])
+  n_reduce <- prod(
+    x_dim[length(keep_dims) + seq_along(dims)]
+  )
 
-  matrix(x_perm, nrow = n_keep, ncol = n_reduce)
+  x_matrix <- matrix(
+    x_perm,
+    nrow = n_keep,
+    ncol = n_reduce
+  )
+
+  output_dims <- dim(x)
+  output_dims[dims] <- 1L
+
+  list(
+    x_matrix = x_matrix,
+    output_dims = output_dims
+  )
 }
 
 # original R implementation for comparison
 original_log_sum_exp <- function(x, dims) {
-  x_matrix <- prepare_reduction_matrix(x, dims)
+  prepared <- prepare_reduction_matrix(x, dims)
+  x_matrix <- prepared$x_matrix
 
   row_max <- apply(x_matrix, 1, max)
-  result <- row_max + log(rowSums(exp(x_matrix - row_max)))
+
+  result <- row_max + log(
+    rowSums(exp(x_matrix - row_max))
+  )
+
+  # handle infinite row maxima
   result[is.infinite(row_max)] <- row_max[is.infinite(row_max)]
 
-  result
+  array(result, dim = prepared$output_dims)
 }
 
 # stable base R log-sum-exp for one vector
@@ -31,76 +57,165 @@ base_log_sum_exp <- function(x) {
   x_max + log(sum(exp(x - x_max)))
 }
 
-# stable base R log-sum-exp for each matrix row
+# apply the original base R calculation to each matrix row
 base_row_log_sum_exp <- function(x) {
   apply(x, 1, base_log_sum_exp)
 }
 
-# benchmark one input and reduction
-benchmark_case <- function(x, dims, case_name, iterations = 5) {
+# base R implementation including array preparation
+base_array_log_sum_exp <- function(x, dims) {
+  prepared <- prepare_reduction_matrix(x, dims)
 
-  original_R_fun <- function() {
-    original_log_sum_exp(x, dims)
+  result <- base_row_log_sum_exp(prepared$x_matrix)
+
+  array(result, dim = prepared$output_dims)
+}
+
+# compare values and output dimensions before timing
+check_results <- function(reference, candidate, method_name) {
+  if (!identical(dim(reference), dim(candidate))) {
+    stop(method_name, " returned incorrect dimensions.")
   }
 
-  package_fun <- function() {
-    as.vector(log_sum_exp(x, dims = dims))
-  }
-
-  base_fun <- function() {
-    x_matrix <- prepare_reduction_matrix(x, dims)
-    base_row_log_sum_exp(x_matrix)
-  }
-
-  matrix_stats_fun <- function() {
-    x_matrix <- prepare_reduction_matrix(x, dims)
-    matrixStats::rowLogSumExps(x_matrix)
-  }
-
-  # check that all methods return equivalent results
-  original_result <- original_R_fun()
-  package_result <- package_fun()
-  base_result <- base_fun()
-  matrix_stats_result <- matrix_stats_fun()
-
-  stopifnot(
-    isTRUE(all.equal(
-      original_result, package_result, tolerance = 1e-10
-    )),
-    isTRUE(all.equal(
-      package_result, base_result, tolerance = 1e-10
-    )),
-    isTRUE(all.equal(
-      package_result, matrix_stats_result, tolerance = 1e-10
-    ))
+  comparison <- all.equal(
+    as.vector(reference),
+    as.vector(candidate),
+    tolerance = 1e-10
   )
 
-  # benchmark execution time and memory allocation
+  if (!isTRUE(comparison)) {
+    stop(
+      method_name,
+      " failed the numerical comparison: ",
+      comparison
+    )
+  }
+}
+
+# benchmark one input and reduction
+benchmark_case <- function(
+    x,
+    dims,
+    case_name,
+    native_matrix_stats = NULL) {
+
+  cat(
+    "\n[", format(Sys.time(), "%H:%M:%S"),
+    "] Starting: ", case_name, "\n",
+    sep = ""
+  )
+  flush.console()
+
+  # define methods with preparation inside the timed expressions
+  methods <- list(
+    original_R = function() {
+      original_log_sum_exp(x, dims)
+    },
+
+    fastLogSumExp = function() {
+      log_sum_exp(x, dims = dims)
+    },
+
+    base_R = function() {
+      base_array_log_sum_exp(x, dims)
+    },
+
+    matrixStats = function() {
+      prepared <- prepare_reduction_matrix(x, dims)
+
+      result <- matrixStats::rowLogSumExps(
+        prepared$x_matrix
+      )
+
+      array(result, dim = prepared$output_dims)
+    }
+  )
+
+  # check that all methods agree before timing
+  reference <- methods$base_R()
+
+  for (method_name in names(methods)) {
+    check_results(
+      reference,
+      methods[[method_name]](),
+      method_name
+    )
+  }
+
+  cat("  Running main benchmark...\n")
+  flush.console()
+
+  # benchmark the main methods together
   timing <- bench::mark(
-    original_R = original_R_fun(),
-    fastLogSumExp = package_fun(),
-    base_R = base_fun(),
-    matrixStats = matrix_stats_fun(),
+    original_R = methods$original_R(),
+    fastLogSumExp = methods$fastLogSumExp(),
+    base_R = methods$base_R(),
+    matrixStats = methods$matrixStats(),
     iterations = iterations,
-    check = TRUE,
+    check = FALSE,
     memory = TRUE,
     filter_gc = TRUE
   )
 
-  data.frame(
+  method_names <- c(
+    "original_R",
+    "fastLogSumExp",
+    "base_R",
+    "matrixStats"
+  )
+
+  results <- data.frame(
     case = case_name,
-    method = as.character(timing$expression),
+    method = method_names,
     median_seconds = as.numeric(timing$median),
     memory_mb = as.numeric(timing$mem_alloc) / 1024^2,
-    garbage_collections = timing$n_gc
+    garbage_collections = as.numeric(timing$n_gc)
   )
+
+  # add direct matrixStats timings for matrix reductions
+  if (!is.null(native_matrix_stats)) {
+    cat("  Running native matrixStats benchmark...\n")
+    flush.console()
+
+    native_result <- native_matrix_stats()
+
+    check_results(
+      reference,
+      native_result,
+      "matrixStats_native"
+    )
+
+    native_timing <- bench::mark(
+      matrixStats_native = native_matrix_stats(),
+      iterations = iterations,
+      check = FALSE,
+      memory = TRUE,
+      filter_gc = TRUE
+    )
+
+    results <- rbind(
+      results,
+      data.frame(
+        case = case_name,
+        method = "matrixStats_native",
+        median_seconds = as.numeric(native_timing$median),
+        memory_mb = as.numeric(native_timing$mem_alloc) / 1024^2,
+        garbage_collections = as.numeric(native_timing$n_gc)
+      )
+    )
+  }
+
+  cat(
+    "[", format(Sys.time(), "%H:%M:%S"),
+    "] Finished: ", case_name, "\n",
+    sep = ""
+  )
+  flush.console()
+
+  results
 }
 
-set.seed(624)
-
-cat("Creating benchmark inputs...\n")
-
-# larger benchmark inputs
+# create the benchmark inputs
 matrix_x <- matrix(
   rnorm(1500 * 1500),
   nrow = 1500
@@ -116,64 +231,111 @@ array_4d_x <- array(
   dim = c(60, 50, 30, 20)
 )
 
+cat("Benchmark inputs created.\n")
 cat("Running benchmark cases...\n")
+flush.console()
 
-# run benchmarks
-results <- do.call(
-  rbind,
-  list(
-    benchmark_case(
-      matrix_x,
-      dims = 1,
-      case_name = "matrix: reduce rows"
-    ),
-    benchmark_case(
-      matrix_x,
-      dims = 2,
-      case_name = "matrix: reduce columns"
-    ),
-    benchmark_case(
-      matrix_x,
-      dims = c(1, 2),
-      case_name = "matrix: full reduction"
-    ),
-    benchmark_case(
-      array_3d_x,
-      dims = c(1, 3),
-      case_name = "3D: reduce dimensions 1 and 3"
-    ),
-    benchmark_case(
-      array_3d_x,
-      dims = c(1, 2, 3),
-      case_name = "3D: full reduction"
-    ),
-    benchmark_case(
-      array_4d_x,
-      dims = c(2, 4),
-      case_name = "4D: reduce dimensions 2 and 4"
-    ),
-    benchmark_case(
-      array_4d_x,
-      dims = c(1, 2, 3, 4),
-      case_name = "4D: full reduction"
-    )
+# direct matrixStats functions avoid array preparation
+matrix_native_dims_1 <- function() {
+  array(
+    matrixStats::colLogSumExps(matrix_x),
+    dim = c(1L, ncol(matrix_x))
+  )
+}
+
+matrix_native_dims_2 <- function() {
+  array(
+    matrixStats::rowLogSumExps(matrix_x),
+    dim = c(nrow(matrix_x), 1L)
+  )
+}
+
+# run all seven original scenarios
+benchmark_results <- rbind(
+  benchmark_case(
+    matrix_x,
+    dims = 1,
+    case_name = "matrix: reduce rows",
+    native_matrix_stats = matrix_native_dims_1
+  ),
+
+  benchmark_case(
+    matrix_x,
+    dims = 2,
+    case_name = "matrix: reduce columns",
+    native_matrix_stats = matrix_native_dims_2
+  ),
+
+  benchmark_case(
+    matrix_x,
+    dims = c(1, 2),
+    case_name = "matrix: full reduction"
+  ),
+
+  benchmark_case(
+    array_3d_x,
+    dims = c(1, 3),
+    case_name = "3D: reduce dimensions 1 and 3"
+  ),
+
+  benchmark_case(
+    array_3d_x,
+    dims = c(1, 2, 3),
+    case_name = "3D: full reduction"
+  ),
+
+  benchmark_case(
+    array_4d_x,
+    dims = c(2, 4),
+    case_name = "4D: reduce dimensions 2 and 4"
+  ),
+
+  benchmark_case(
+    array_4d_x,
+    dims = c(1, 2, 3, 4),
+    case_name = "4D: full reduction"
   )
 )
 
-# calculate relative execution time within each case
-results$relative_to_base <- unlist(
-  lapply(split(results, results$case), function(group) {
-    group$median_seconds /
-      group$median_seconds[group$method == "base_R"]
-  }),
-  use.names = FALSE
-)
-
-# display results
-results <- results[
-  order(results$case, results$median_seconds),
+# calculate relative time and speedup against base R
+base_times <- benchmark_results$median_seconds[
+  benchmark_results$method == "base_R"
 ]
 
-print(results, row.names = FALSE)
+base_times_by_case <- setNames(
+  base_times,
+  benchmark_results$case[
+    benchmark_results$method == "base_R"
+  ]
+)
 
-cat("Benchmark complete.\n")
+benchmark_results$relative_time <-
+  benchmark_results$median_seconds /
+  base_times_by_case[benchmark_results$case]
+
+benchmark_results$speedup_vs_base <-
+  1 / benchmark_results$relative_time
+
+# arrange results for easier comparison
+benchmark_results <- benchmark_results[
+  order(
+    benchmark_results$case,
+    benchmark_results$median_seconds
+  ),
+]
+
+print(benchmark_results, row.names = FALSE)
+
+# save the results for the project report
+write.csv(
+  benchmark_results,
+  "inst/bench/benchmark-results.csv",
+  row.names = FALSE
+)
+
+cat(
+  "\nBenchmark complete at ",
+  format(Sys.time(), "%Y-%m-%d %H:%M:%S"),
+  "\n",
+  sep = ""
+)
