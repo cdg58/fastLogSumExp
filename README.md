@@ -95,11 +95,11 @@ softmax(x, dims = 2)
 
 Computes the logarithm of softmax probabilities:
 
-$$
-\log\operatorname{softmax}(x_i)
+```math
+\log\mathrm{softmax}(x_i)
 =
 x_i - \log\left(\sum_j e^{x_j}\right)
-$$
+```
 
 Computing log-softmax directly avoids unnecessary exponentiation of the final probabilities.
 
