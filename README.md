@@ -32,9 +32,9 @@ devtools::install()
 
 Computes the log-sum-exp:
 
-\[
+$$
 \log\left(\sum_{i=1}^n e^{x_i}\right)
-\]
+$$
 
 A numerically stable calculation avoids directly exponentiating large values, reducing the risk of overflow.
 
@@ -65,11 +65,11 @@ log_sum_exp(x)
 
 Computes normalized exponential values:
 
-\[
+$$
 \operatorname{softmax}(x_i)
 =
 \frac{e^{x_i}}{\sum_j e^{x_j}}
-\]
+$$
 
 The values sum to one within each reduction group.
 
@@ -95,11 +95,11 @@ softmax(x, dims = 2)
 
 Computes the logarithm of softmax probabilities:
 
-\[
+$$
 \log\operatorname{softmax}(x_i)
 =
 x_i - \log\left(\sum_j e^{x_j}\right)
-\]
+$$
 
 Computing log-softmax directly avoids unnecessary exponentiation of the final probabilities.
 
