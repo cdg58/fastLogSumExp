@@ -1,0 +1,5 @@
+export(log_sum_exp)
+export(softmax)
+export(log_softmax)
+importFrom(Rcpp, evalCpp)
+useDynLib(fastLogSumExp, .registration = TRUE)

@@ -1,0 +1,77 @@
+softmax <- function(x, dims = NULL) {
+  # convert vectors into one-dimensional arrays
+  if (is.null(dim(x))) {
+    dim(x) <- length(x)
+  }
+
+  # set default dimensions
+  if (is.null(dims)) {
+    dims <- seq_along(dim(x))
+  }
+
+  # validate dimensions
+  if (!is.numeric(dims) ||
+      anyNA(dims) ||
+      any(!is.finite(dims)) ||
+      any(dims != floor(dims)) ||
+      any(dims < 1 | dims > length(dim(x))) ||
+      anyDuplicated(dims)) {
+    stop("dims must contain unique, valid dimension indices")
+  }
+
+  if (length(dims) == 0) {
+    return(array(1, dim = dim(x)))
+  }
+
+  if (length(x) == 0) {
+    return(array(numeric(0), dim = dim(x)))
+  }
+
+  # rearrange dimensions so reduced dimensions come last
+  keep_dims <- setdiff(seq_along(dim(x)), dims)
+  perm <- c(keep_dims, dims)
+
+  x_perm <- aperm(x, perm)
+  x_dim <- dim(x_perm)
+
+  n_keep <- prod(x_dim[seq_along(keep_dims)])
+  n_reduce <- prod(x_dim[length(keep_dims) + seq_along(dims)])
+
+  # reshape into a matrix
+  x_matrix <- matrix(x_perm, nrow = n_keep, ncol = n_reduce)
+
+  # calculate stable softmax
+  row_max <- apply(x_matrix, 1, max)
+  exp_matrix <- exp(x_matrix - row_max)
+  result <- exp_matrix / rowSums(exp_matrix)
+
+  # handle special values
+  for (i in seq_len(n_keep)) {
+    row <- x_matrix[i, ]
+
+    if (any(is.nan(row))) {
+      result[i, ] <- NaN
+      next
+    }
+
+    if (anyNA(row)) {
+      result[i, ] <- NA_real_
+      next
+    }
+
+    pos_inf <- which(row == Inf)
+
+    if (length(pos_inf) > 0) {
+      result[i, ] <- 0
+      result[i, pos_inf] <- 1 / length(pos_inf)
+    } else if (row_max[i] == -Inf) {
+      # all values are negative infinity
+      result[i, ] <- 1 / n_reduce
+    }
+  }
+
+  # restore original dimensions
+  array(result, dim = x_dim) |>
+    aperm(order(perm))
+}
+
