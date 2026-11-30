@@ -65,9 +65,11 @@ log_sum_exp(x)
 
 Computes normalized exponential values:
 
-$$
-\operatorname{softmax}(x_i) = \frac{e^{x_i}}{\sum_j e^{x_j}}
-$$
+```math
+\mathrm{softmax}(x_i)
+=
+\frac{e^{x_i}}{\sum_j e^{x_j}}
+```
 
 The values sum to one within each reduction group.
 
