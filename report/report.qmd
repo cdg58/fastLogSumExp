@@ -1,0 +1,62 @@
+
+---
+title: "Stable Log-Sum-Exp Computation for Multidimensional Arrays"
+author: "Christopher Gordon"
+format:
+  pdf:
+    number-sections: true
+    toc: false
+bibliography: references.bib
+---
+
+# Introduction
+
+Introduce the log-sum-exp problem and explain why numerical stability matters.
+
+State the project question and summarize the contribution of
+`fastLogSumExp`.
+
+# Background and Methods
+
+Explain the log-sum-exp calculation and its numerically stable form.
+
+Describe the package functions and how users specify reduction dimensions.
+
+Explain the implementation at a high level.
+
+# Implementation and Validation
+
+Describe the R and C++ implementation.
+
+Explain how you checked the central computation against mathematical
+properties or an independent implementation.
+
+Report tests for extreme values and special cases.
+
+# Results
+
+## Numerical Accuracy
+
+Present the numerical validation results.
+
+## Performance
+
+Present selected benchmark results in a table or figure.
+
+Discuss runtime and memory use, including comparisons with base R
+and matrixStats.
+
+# Limitations
+
+Discuss limitations of the implementation, tests, and benchmarks.
+
+Report any numerical failures encountered.
+
+# Conclusion
+
+Summarize what the package contributes and possible future improvements.
+
+# AI Tool Use
+
+Briefly identify the AI tools used, what they helped with, and how
+their output was checked.
