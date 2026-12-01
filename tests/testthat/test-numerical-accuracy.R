@@ -1,6 +1,6 @@
 
 test_that("log_sum_exp agrees with high-precision calculations", {
-  skip_if_not_installed("Rmpfr")
+
 
   x <- c(1000, 1001, 999)
 
@@ -17,7 +17,7 @@ test_that("log_sum_exp agrees with high-precision calculations", {
 })
 
 test_that("softmax agrees with high-precision calculations", {
-  skip_if_not_installed("Rmpfr")
+
 
   x <- c(1000, 1001, 999)
 
@@ -33,7 +33,7 @@ test_that("softmax agrees with high-precision calculations", {
 })
 
 test_that("log_softmax agrees with high-precision calculations", {
-  skip_if_not_installed("Rmpfr")
+
 
   x <- c(1000, 1001, 999)
 
@@ -49,7 +49,7 @@ test_that("log_softmax agrees with high-precision calculations", {
 })
 
 test_that("log_sum_exp supports multiple reduction dimensions accurately", {
-  skip_if_not_installed("Rmpfr")
+
 
   x <- array(
     c(1000, 1001, 999, 1002, 998, 1000, 1003, 1001),
@@ -72,7 +72,7 @@ test_that("log_sum_exp supports multiple reduction dimensions accurately", {
 })
 
 test_that("log_sum_exp is accurate for very negative values", {
-  skip_if_not_installed("Rmpfr")
+
 
   x <- c(-1000, -1001, -999)
 
@@ -88,7 +88,7 @@ test_that("log_sum_exp is accurate for very negative values", {
 
 
 test_that("softmax supports multiple reduction dimensions accurately", {
-  skip_if_not_installed("Rmpfr")
+
 
   x <- array(
     c(1000, 1001, 999, 1002, 998, 1000, 1003, 1001),
@@ -113,7 +113,6 @@ test_that("softmax supports multiple reduction dimensions accurately", {
 
 
 test_that("log_softmax supports multiple reduction dimensions accurately", {
-  skip_if_not_installed("Rmpfr")
 
   x <- array(
     c(1000, 1001, 999, 1002, 998, 1000, 1003, 1001),

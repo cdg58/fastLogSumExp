@@ -1,4 +1,3 @@
-
 ---
 title: "Stable Log-Sum-Exp Computation for Multidimensional Arrays"
 author: "Christopher Gordon"
@@ -6,57 +5,140 @@ format:
   pdf:
     number-sections: true
     toc: false
+    include-in-header:
+      text: |
+        \usepackage{float}
 bibliography: references.bib
 ---
 
 # Introduction
 
-Introduce the log-sum-exp problem and explain why numerical stability matters.
+The log-sum-exp function is used in statistical and machine learning methods involving probabilities and likelihoods on a logarithmic scale. Direct computation can be unstable: exponentiating large values may cause overflow, while exponentiating very small values may cause underflow. A numerically stable formulation shifts the inputs before exponentiation [@blanchard2021logsumexp]. Existing R tools provide log-sum-exp and softmax calculations, but reductions over multiple dimensions of higher-dimensional arrays can require additional data manipulation.
 
-State the project question and summarize the contribution of
-`fastLogSumExp`.
+This project asks whether an R package can extend log-sum-exp to arbitrary-dimensional arrays and multiple reduction axes while maintaining numerical stability and competitive performance. I developed `fastLogSumExp`, which provides `log_sum_exp()`, `softmax()`, and `log_softmax()` for vectors, matrices, and higher-dimensional arrays. Users specify reduction dimensions through a `dims` argument, without manually reshaping or rearranging their data.
 
 # Background and Methods
 
-Explain the log-sum-exp calculation and its numerically stable form.
+## Numerical Methods
 
-Describe the package functions and how users specify reduction dimensions.
+For a vector $x_1,\ldots,x_n$, the log-sum-exp function is
 
-Explain the implementation at a high level.
+$$
+\mathrm{LSE}(x)
+=
+\log\left(\sum_{i=1}^n e^{x_i}\right).
+$$
 
-# Implementation and Validation
+To improve numerical stability, let $m=\max_i x_i$. The same quantity can be computed as
 
-Describe the R and C++ implementation.
+$$
+\mathrm{LSE}(x)
+=
+m+\log\left(\sum_{i=1}^n e^{x_i-m}\right).
+$$
 
-Explain how you checked the central computation against mathematical
-properties or an independent implementation.
+Because $x_i-m\leq 0$, the exponentials are bounded above by one, reducing the risk of overflow. This shifted formulation is a standard stable approach to computing log-sum-exp and softmax [@blanchard2021logsumexp]. The package uses it as the basis for softmax and log-softmax:
 
-Report tests for extreme values and special cases.
+$$
+\mathrm{softmax}(x_i)
+=
+\frac{e^{x_i}}{\sum_j e^{x_j}},
+\qquad
+\log\mathrm{softmax}(x_i)
+=
+x_i-\log\left(\sum_j e^{x_j}\right).
+$$
 
-# Results
+## Interface and Implementation
+
+Each function accepts an array and a `dims` argument specifying dimensions along which to calculate. For example, `log_sum_exp(x, dims = c(1, 3))` reduces over the first and third dimensions, retaining the original array structure with the reduced dimensions set to length one. The `softmax()` and `log_softmax()` functions preserve input dimensions and normalize values along specified axes.
+
+The package uses R for its user-facing interface [@R] and C++ through Rcpp for the computational work, including array indexing and reductions [@Rcpp; @Rcpp2011]. The three functions share the stable log-sum-exp calculation, providing a consistent approach across vectors, matrices, and higher-dimensional arrays.
+
+# Validation
 
 ## Numerical Accuracy
 
-Present the numerical validation results.
+Validation used mathematical properties, independent R calculations, and high-precision comparisons with `Rmpfr` [@Rmpfr]. The tests checked that log-sum-exp is at least as large as the maximum input, that softmax probabilities sum to one over the reduction dimensions, and that exponentiating log-softmax recovers softmax:
+
+$$
+\log\left(\sum_{i=1}^n e^{x_i}\right)
+\geq \max_i x_i,
+\qquad
+\mathrm{softmax}(x_i)
+=
+e^{\log\mathrm{softmax}(x_i)}.
+$$
+
+These properties were tested on randomly generated vectors and multidimensional arrays, including values with a standard deviation of 100. Additional tests checked order invariance and the shift property of log-sum-exp. Results for all three functions were also compared with 256-bit `Rmpfr` calculations using values around 1000 and -1000, including multidimensional reductions. Comparisons used a tolerance of $10^{-12}$. Multidimensional results were additionally checked against independent calculations using `apply()` in R [@R].
+
+## Edge Cases
+
+Tests for `log_sum_exp()` covered positive and negative infinity, `NA`, `NaN`, empty inputs, and reductions over empty dimensions. The function returns positive infinity if any input is positive infinity, negative infinity when all inputs are negative infinity, and propagates missing and `NaN` values. Tests also checked output dimensions, empty reduction dimensions, invalid `dims` specifications, and reductions over nonadjacent dimensions in four-dimensional arrays. Corresponding mathematical accuracy and edge-case tests were included for `softmax()` and `log_softmax()`. All package checks passed using `devtools::check()`.
+
+# Results
 
 ## Performance
 
-Present selected benchmark results in a table or figure.
+Benchmarks compared `fastLogSumExp` with base R, a vectorized R implementation, and `matrixStats` across seven matrix and multidimensional-array scenarios. Timings included array preparation and were measured over 20 iterations using `bench::mark()` [@bench]. The `matrixStats` package provided a comparison for existing matrix-oriented log-sum-exp functionality [@matrixStats].
 
-Discuss runtime and memory use, including comparisons with base R
-and matrixStats.
+```{=latex}
+\begin{table}[H]
+\centering
+\footnotesize
+\begin{tabular}{p{2.3cm}rrrrrr}
+\toprule
+Case &
+\shortstack{fastLogSumExp\\time (s)} &
+\shortstack{matrixStats\\time (s)} &
+\shortstack{Base R\\time (s)} &
+\shortstack{fastLogSumExp\\allocation (MB)} &
+\shortstack{matrixStats\\allocation (MB)} &
+\shortstack{Base R\\allocation (MB)} \\
+\midrule
+3D: full reduction & 0.051 & 0.049 & 0.063 & 8.24 & 24.72 & 45.32 \\
+\midrule
+3D: reduce dimensions 1 and 3 & 0.057 & 0.052 & 0.067 & 8.24 & 16.55 & 45.34 \\
+\midrule
+4D: full reduction & 0.081 & 0.082 & 0.093 & 13.73 & 41.20 & 75.53 \\
+\midrule
+4D: reduce dimensions 2 and 4 & 0.096 & 0.091 & 0.113 & 13.76 & 27.50 & 75.83 \\
+\midrule
+Matrix: full reduction & 0.112 & 0.111 & 0.134 & 17.17 & 51.50 & 94.41 \\
+\midrule
+Matrix: reduce columns & 0.114 & 0.112 & 0.146 & 17.19 & 34.37 & 94.67 \\
+\midrule
+Matrix: reduce rows & 0.090 & 0.111 & 0.130 & 17.32 & 34.37 & 94.67 \\
+\bottomrule
+\end{tabular}
+\caption{Benchmark execution times and memory allocation.}
+\end{table}
+```
+
+Table values are median execution times and memory allocated per evaluation over 20 iterations. Full benchmark results, including comparisons with the original R implementation, are available in `fastLogSumExp/inst/bench/benchmark-results.csv`.
+
+The input dimensions for each benchmark case were: 
+
+- Full Matrix Reduction: $1500 \times 1500$ 
+- 3D Matrix (reduce dimensions 1 and 3): $150 \times 120 \times 60$
+- 4D Matrix (reduce dimensions 2 and 4): $60 \times 50 \times 30 \times 20$
+
+`fastLogSumExp` was faster than base R in all seven cases, with speedups of approximately 1.15–1.44, and was also faster than my original vectorized R implementation in all seven. Its memory allocation was approximately 8–17 MB, compared with 45–95 MB for base R. It also allocated less memory than `matrixStats` in every comparison.
+
+Runtime comparisons with `matrixStats` were mixed: `matrixStats` was slightly faster in several cases, while `fastLogSumExp` was faster for the four-dimensional full reduction and matrix row reduction. The direct native `matrixStats` row and column functions were faster still (0.086 and 0.096 seconds), but are specialized matrix operations rather than the same general multidimensional interface. Overall, `fastLogSumExp` offered competitive runtime with substantially lower memory allocation in the tested scenarios.
 
 # Limitations
 
-Discuss limitations of the implementation, tests, and benchmarks.
+The benchmarks covered a limited set of array sizes and reduction patterns, using normally distributed inputs. They do not represent every possible data configuration, and results may differ for larger arrays, other reduction axes, or different hardware. The direct native `matrixStats` functions are useful reference points but are specialized matrix operations, not direct equivalents of the package's general array interface.
 
-Report any numerical failures encountered.
+The numerical tests covered important properties, extreme values, special values, and selected multidimensional reductions, but cannot establish correctness for every possible input. The 256-bit `Rmpfr` comparisons were limited to selected cases, and the tolerance of $10^{-12}$ allowed small numerical differences. No numerical failures were encountered in the tests; untested inputs and configurations may still reveal limitations.
 
 # Conclusion
 
-Summarize what the package contributes and possible future improvements.
+`fastLogSumExp` extends numerically stable log-sum-exp, softmax, and log-softmax calculations to multidimensional R arrays, including reductions over multiple dimensions without manual rearrangement. Validation found no numerical failures in the tested cases. Benchmarks showed that the package was faster than the general base R and original vectorized R implementations in all seven scenarios, used substantially less memory, and had competitive performance relative to `matrixStats`.
+
+Future work could benchmark larger arrays and additional data configurations, investigate further optimizations for different array layouts and reduction patterns, and expand testing to cover a wider range of numerical edge cases. These improvements would provide a broader assessment of the package's reliability and performance.
 
 # AI Tool Use
 
-Briefly identify the AI tools used, what they helped with, and how
-their output was checked.
+ChatGPT assisted with code review, explanations of numerical methods, documentation, and report organization and drafting. Suggestions were reviewed and adapted. The package test suite, `devtools::check()`, mathematical properties, 256-bit `Rmpfr` comparisons, and benchmark results were used to check the implementation and reported findings.
