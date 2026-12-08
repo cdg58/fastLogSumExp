@@ -7,7 +7,7 @@
 #' @param x A numeric vector or array.
 #' @param dims An integer or numeric vector specifying the dimensions
 #'   over which to compute log-softmax. If `NULL` (the default), all
-#'   dimensions are reduced.
+#'   dimensions are log-transformed.
 #'
 #' @return An array of log-softmax values with the same dimensions
 #'   as `x`. If `dims` is empty, an array of zeros with the original

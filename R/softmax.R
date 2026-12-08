@@ -7,7 +7,7 @@
 #' @param x A numeric vector or array.
 #' @param dims An integer or numeric vector specifying the dimensions
 #'   over which to compute softmax. If `NULL` (the default), all
-#'   dimensions are reduced.
+#'   dimensions are exponentiated and normalized.
 #'
 #' @return An array of softmax probabilities with the same dimensions
 #'   as `x`. If `dims` is empty, an array of ones with the original

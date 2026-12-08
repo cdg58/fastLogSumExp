@@ -1,7 +1,6 @@
 
 test_that("log_sum_exp agrees with high-precision calculations", {
 
-
   x <- c(1000, 1001, 999)
 
   x_mpfr <- Rmpfr::mpfr(x, precBits = 256)
@@ -18,7 +17,6 @@ test_that("log_sum_exp agrees with high-precision calculations", {
 
 test_that("softmax agrees with high-precision calculations", {
 
-
   x <- c(1000, 1001, 999)
 
   x_mpfr <- Rmpfr::mpfr(x, precBits = 256)
@@ -34,7 +32,6 @@ test_that("softmax agrees with high-precision calculations", {
 
 test_that("log_softmax agrees with high-precision calculations", {
 
-
   x <- c(1000, 1001, 999)
 
   x_mpfr <- Rmpfr::mpfr(x, precBits = 256)
@@ -49,7 +46,6 @@ test_that("log_softmax agrees with high-precision calculations", {
 })
 
 test_that("log_sum_exp supports multiple reduction dimensions accurately", {
-
 
   x <- array(
     c(1000, 1001, 999, 1002, 998, 1000, 1003, 1001),
@@ -73,7 +69,6 @@ test_that("log_sum_exp supports multiple reduction dimensions accurately", {
 
 test_that("log_sum_exp is accurate for very negative values", {
 
-
   x <- c(-1000, -1001, -999)
 
   x_mpfr <- Rmpfr::mpfr(x, precBits = 256)
@@ -88,7 +83,6 @@ test_that("log_sum_exp is accurate for very negative values", {
 
 
 test_that("softmax supports multiple reduction dimensions accurately", {
-
 
   x <- array(
     c(1000, 1001, 999, 1002, 998, 1000, 1003, 1001),

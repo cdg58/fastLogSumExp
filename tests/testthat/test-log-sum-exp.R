@@ -154,3 +154,17 @@ test_that("log_sum_exp handles all-negative-infinity groups", {
 })
 
 
+test_that("log_sum_exp handles a 10D array", {
+  x <- array(seq_len(2^10), dim = rep(2, 10))
+
+  result <- log_sum_exp(x, dims = c(1, 3, 5, 7, 9))
+
+  expected <- apply(x, c(2, 4, 6, 8, 10), \(z) {
+    max(z) + log(sum(exp(z - max(z))))
+  })
+
+  expect_equal(drop(result), expected)
+  expect_identical(dim(result), c(1L, 2L, 1L, 2L, 1L,
+                                  2L, 1L, 2L, 1L, 2L))
+})
+

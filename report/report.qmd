@@ -53,7 +53,7 @@ $$
 
 Each function accepts an array and a `dims` argument specifying dimensions along which to calculate. For example, `log_sum_exp(x, dims = c(1, 3))` reduces over the first and third dimensions, retaining the original array structure with the reduced dimensions set to length one. The `softmax()` and `log_softmax()` functions preserve input dimensions and normalize values along specified axes.
 
-The package uses R for its user-facing interface [@R] and C++ through Rcpp for the computational work, including array indexing and reductions [@Rcpp; @Rcpp2011]. The three functions share the stable log-sum-exp calculation, providing a consistent approach across vectors, matrices, and higher-dimensional arrays.
+The package uses R for its user-facing interface [@R] and C++ through Rcpp for the computational work, including array indexing and reductions [@Rcpp; @Rcpp2011]. Its numerical approach follows the established maximum-based stabilization used in existing implementations, including matrixStats [@matrixStats]. However, this implementation uses online accumulation of a running maximum and exponential sum. The three functions share the stable log-sum-exp calculation, providing a consistent approach across vectors, matrices, and higher-dimensional arrays.
 
 # Validation
 
@@ -123,7 +123,7 @@ The input dimensions for each benchmark case were:
 - 3D Matrix (reduce dimensions 1 and 3): $150 \times 120 \times 60$
 - 4D Matrix (reduce dimensions 2 and 4): $60 \times 50 \times 30 \times 20$
 
-`fastLogSumExp` was faster than base R in all seven cases, with speedups of approximately 1.15–1.44, and was also faster than my original vectorized R implementation in all seven. Its memory allocation was approximately 8–17 MB, compared with 45–95 MB for base R. It also allocated less memory than `matrixStats` in every comparison.
+`fastLogSumExp` was faster than base R in all seven cases, with speedups of approximately 1.15–1.44x, and was also faster than my original vectorized R implementation in all seven. Its memory allocation was approximately 8–17 MB, compared with 45–95 MB for base R. It also allocated less memory than `matrixStats` in every comparison.
 
 Runtime comparisons with `matrixStats` were mixed: `matrixStats` was slightly faster in several cases, while `fastLogSumExp` was faster for the four-dimensional full reduction and matrix row reduction. The direct native `matrixStats` row and column functions were faster still (0.086 and 0.096 seconds), but are specialized matrix operations rather than the same general multidimensional interface. Overall, `fastLogSumExp` offered competitive runtime with substantially lower memory allocation in the tested scenarios.
 
@@ -142,3 +142,7 @@ Future work could benchmark larger arrays and additional data configurations, in
 # AI Tool Use
 
 ChatGPT assisted with code review, explanations of numerical methods, documentation, and report organization and drafting. Suggestions were reviewed and adapted. The package test suite, `devtools::check()`, mathematical properties, 256-bit `Rmpfr` comparisons, and benchmark results were used to check the implementation and reported findings.
+
+{{< pagebreak >}}
+
+# References

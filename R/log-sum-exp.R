@@ -69,7 +69,7 @@ log_sum_exp <- function(x, dims = NULL) {
     dims <- seq_along(x_dim)
   }
 
-  reduce_dims <- dims
+  reduce_dims <- dims # readability
 
   # validate reduction dimensions
   if (!is.numeric(reduce_dims) ||

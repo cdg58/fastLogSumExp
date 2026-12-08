@@ -1,0 +1,151 @@
+
+---
+title: "Stable Log-Sum-Exp for Multidimensional Arrays"
+subtitle: "A numerical computing package for R"
+author: "Christopher Gordon"
+format:
+  beamer:
+    aspectratio: 169
+    fontsize: 10pt
+    slide-level: 2
+---
+
+## The problem
+
+For values $x_1,\ldots,x_n$,
+
+$$
+\operatorname{LSE}(x)=\log\left(\sum_{i=1}^n e^{x_i}\right).
+$$
+
+Log-sum-exp appears in likelihoods, probabilistic models, and softmax calculations.
+
+**Direct computation can fail numerically:**
+
+- Large $x_i$: exponentials overflow.
+- Very small $x_i$: exponentials underflow.
+- The final answer can be finite even when intermediate calculations become `Inf` or zero.
+
+**Project question:** Can an R package compute log-sum-exp accurately and efficiently over multiple axes of multidimensional arrays?
+
+## Why multidimensional reductions?
+
+Analysts often organize data into multidimensional arrays, with each dimension representing a different aspect of the problem.
+
+- **Likelihood calculations:** represent observations, mixture components, and latent states as separate dimensions, then sum over the dimensions needed for the likelihood with log-sum-exp.
+- **Probabilistic models:** arrange log-probabilities across possible outcomes, groups, or model states, then use log-sum-exp to normalize over selected dimensions.
+- **Neural networks and classification:** represent scores across observations, classes, and other features, then apply softmax or log-softmax over the class dimension.
+
+The package lets users specify which dimensions to reduce without manually rearranging the array.
+
+## Package interface
+
+`fastLogSumExp` exposes three related operations:
+
+| Function | Operation |
+|---|---|
+| `log_sum_exp()` | Log of summed exponentials |
+| `softmax()` | Normalized probabilities |
+| `log_softmax()` | Log normalized probabilities |
+
+All three functions operate along user-specified array dimensions. `log_sum_exp()` combines values on the log scale, while `softmax()` converts values into probabilities that sum to one along the selected dimensions. `log_softmax()` returns those normalized probabilities on the log scale, which is useful for computations involving log-probabilities.
+
+<!-- Explain that dims names the axes to reduce. Keeping dimensions makes the result's shape predictable and supports array workflows. The R wrapper validates the input and dimensions, then passes the data to C++. -->
+
+## Example application
+
+Consider a $2 \times 3 \times 4$ array and set `dims = c(1, 3)`:
+
+- Reduce across dimensions 1 and 3.
+- Keep dimension 2 separate, giving 3 groups of 8 values each.
+
+```r
+log_sum_exp(x, dims = c(1, 3))
+softmax(x, dims = c(1, 3))
+log_softmax(x, dims = c(1, 3))
+```
+
+**`log_sum_exp()`** returns a $1 \times 3 \times 1$ array because it aggregates the values across dimensions 1 and 3, producing one log-sum-exp value for each group.
+
+**`softmax()`** returns a $2 \times 3 \times 4$ array containing normalized probabilities. The 8 values in each of the 3 groups sum to 1.
+
+**`log_softmax()`** returns a $2 \times 3 \times 4$ array containing the corresponding log-probabilities. The exponentiated log-probabilities of each of the 3 groups sum to 1.
+
+## Stable algorithm and array indexing
+
+### Numerical stability
+
+We use the max-shift identity:
+
+$$
+\operatorname{LSE}(x)
+= m + \log\left(\sum_i e^{x_i-m}\right),
+\qquad m=\max_i x_i.
+$$
+
+All exponentials are at most 1, avoiding overflow.
+
+### C++ implementation
+
+- Uses a running maximum and scaled exponential sum.
+- When a new maximum arrives, rescales the accumulated sum.
+- Uses R's column-major layout and stride calculations to map input values to output groups.
+- Processes contiguous blocks where possible; handles remaining reduced axes through indexing.
+
+<!-- The running update avoids storing a separate exponentiated array. For multidimensional reductions, strides translate coordinates into linear memory positions. -->
+
+## Validation
+
+Numerical accuracy was checked against high-precision calculations using `Rmpfr` and tested mathematical properties.
+
+| Check | Expected behavior |
+|---|---|
+| Log-sum-exp | $\operatorname{LSE}(x)\geq \max(x)$ |
+| Softmax | Probabilities sum to 1 along reduced axes |
+| Log-softmax | `exp(log_softmax(x))` agrees with `softmax(x)` |
+
+Boundary tests included:
+
+- Very large and very small values
+- `Inf` and `-Inf`
+- `NA` and `NaN`
+- Different array shapes and reduction axes
+
+<!-- High-precision comparison checks numerical accuracy; identities check mathematical behavior. Shape and axis tests also target indexing errors. The C++ LSE implementation explicitly handles NA, NaN, positive infinity, and all-negative-infinity reductions. -->
+
+## Benchmark results
+
+Median elapsed time; lower is better. Inputs contain roughly 1–2.25 million values. Below are 3 case results from our benchmark test, which had a total of 7 scenarios and 20 timing iterations per scenario. 
+
+| Workload | fastLogSumExp | matrixStats | Base R |
+|---|---:|---:|---:|
+| 3D, full reduction | 0.0511 s | 0.0491 s | 0.0628 s |
+| 4D, full reduction | 0.0810 s | 0.0822 s | 0.0932 s |
+| 4D, reduce axes 2 & 4 | 0.0963 s | 0.0914 s | 0.1135 s |
+
+- `fastLogSumExp` had lower median elapsed time than base R in **all 7 scenarios**.
+- Used less memory than both base R and `matrixStats` in **5 of 7 scenarios**.
+- For the 4D full reduction, it was about **13% faster** and used **13.7 MB** compared with **75.5 MB** for base R.
+
+<!-- Be specific: 4D full reduction is the strongest result, about 13% faster than base and slightly faster than matrixStats. But matrixStats is faster on other scenarios, including 3D full and the 4D partial reduction. -->
+
+## What the benchmarks show
+
+- **Execution time:** Faster than base R in all 7 benchmark scenarios.
+- **Comparison with `matrixStats`:** Generally comparable in median elapsed time, but neither implementation was consistently faster.
+- **Memory use:** Lower reported memory use than base R and general `matrixStats` in 5 of 7 scenarios. Specialized native `matrixStats` methods were more memory-efficient for matrix row and column reductions.
+- **Main contribution:** Supports direct reductions over multiple dimensions without manually rearranging arrays, with competitive performance in the tested workloads.
+
+**Limitations:** Results are based on selected array sizes, reduction patterns, and hardware. They do not establish performance advantages for all workloads. Memory comparisons reflect the benchmark's reported allocation measure.
+
+## Conclusion
+
+`fastLogSumExp` makes log-sum-exp and related probability calculations more flexible in R by allowing users to:
+
+- Apply numerically stable log-sum-exp calculations across one or multiple array dimensions.
+- Compute softmax and log-softmax probabilities along selected dimensions.
+- Work directly with multidimensional arrays without manually rearranging data.
+
+The implementation is validated for numerical accuracy and demonstrates competitive performance in our benchmarks.
+
+**Overall, the package provides a flexible way to perform stable, dimension-specific calculations on multidimensional arrays in R.** 
